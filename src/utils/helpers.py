@@ -11,7 +11,7 @@ def eFAIL(error):
 
 class saveGOround:
     #set the save location and max number of saves to keep
-    def __init__(self, backPATH = "backups", maxSAVES = 5):
+    def __init__(self, backPATH = "backups", maxSAVES = 6):
         self.folder = Path(backPATH)
         self.folder.mkdir(exist_ok=True)
         self.maxSAVES = maxSAVES

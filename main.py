@@ -1,10 +1,15 @@
-#flask server probably goes in here i think, can remove my comments, i was testing netmiko/server login issues here. 
+"""Web interface for pulling and viewing Cisco router configurations.
+
+The app uses a network helper to pull the running configuration over SSH
+and a backup helper to save it locally. Numbered buttons load saved
+configurations into the viewer without reloading the page.
+"""
 
 from flask import Flask, redirect, url_for
 from src.network.protocols import buildLINK
 from src.utils.helpers import saveGOround
 from pathlib import Path
-
+from flask import Flask, Response, redirect, url_for
 
 
 
@@ -14,6 +19,14 @@ saveTECH = saveGOround()
 
 @app.route("/")
 def home():
+
+    """Display the backup page with the pull form and numbered save slots.
+
+    Slots 1–3 appear on the left of the configuration viewer, and slots
+    4–6 appear on the right. The browser loads the selected slot into
+    the viewer when a numbered button is clicked.
+    """
+
     numSAVES = saveTECH.numSAVES()
     maxSAVES = saveTECH.maxSAVES
 
@@ -30,19 +43,16 @@ def home():
             }}
             .stage {{
                 display: flex;
-                justify-content: left;
-                gap: 25px;
-                margin-top: 120px;
-                margin-left: 30px;
                 flex-direction: column;
                 align-items: flex-start;
+                gap: 15px;
             }}
             .witch-glass {{
                 background-color: #111222;
+                color: #fff;
                 width: 300px;
                 height: 300px;
-                margin-top: 120px;
-                margin-left: 60px;
+                overflow: auto;
             }}
             .press-1 {{
                 background-color: #b8860b;
@@ -56,33 +66,50 @@ def home():
             }}
             .layout {{
                 display: flex;
-                flex-direction: row;
+                align-items: flex-start;
                 gap: 30px;
-            }}
+                margin: 120px 30px 0;
+    }}
         </style>
     </head>
     <body>
         <div class="layout">
+    <div class="stage">
+        <form method="post" action="{url_for('pull_config')}">
+            <button class="press-1" type="submit">Pull running config</button>
+        </form>
 
-            <div class="stage">
-                <button class="press-1"> Running </button>
-                <button class="press-1" data-save="5"> 5 </button>
-                <button class="press-1" data-save="4"> 4 </button>
-                <button class="press-1" data-save="3"> 3 </button>
-                <button class="press-1" data-save="2"> 2 </button>
-                <button class="press-1" data-save="1"> 1 </button>
-            </div>
+        <button class="press-1" type="button" data-save="1">1</button>
+        <button class="press-1" type="button" data-save="2">2</button>
+        <button class="press-1" type="button" data-save="3">3</button>
+    </div>
 
-            <div class="witch-glass">
-                <h2> Running Test! </h2>
-                <p id="save-content">Select Save to View!</p>
+    <div class="witch-glass">
+        <h2>Running Config</h2>
+        <pre id="save-content">Select a save to view.</pre>
+    </div>
+
+    <div class="stage">
+        <button class="press-1" type="button" data-save="4">4</button>
+        <button class="press-1" type="button" data-save="5">5</button>
+        <button class="press-1" type="button" data-save="6">6</button>
+    </div>
+</div>
             </div>
         </div>
     <script>
-        const buttons = document.querySelectorAll(".press-1");
+        const buttons = document.querySelectorAll("[data-save]");
 
         buttons.forEach(button => {{
             button.addEventListener("click", function() {{
+            
+            button.animate(
+                [
+                    {{ backgroundColor: "#dc2626" }},
+                    {{ backgroundColor: "#dc2626" }}
+                ],
+                300
+            );
             
                 if (!button.dataset.save) return;
                 const saveNUM = parseInt(button.dataset.save,10);
@@ -101,16 +128,48 @@ def home():
 
 @app.route("/pull", methods=["POST"])
 def pull_config():
+
+    """Request the running configuration and pass it to the backup helper.
+
+    This route handles the POST from the Pull running config button.
+    It redirects to the home page after the backup helper returns.
+    """
+
+
     live_cfg = router.show_running_config()
     saveTECH.keepSAVES(live_cfg)
     return redirect(url_for("home"))
 
 @app.route("/save/<int:saveNUM>")
 def get_save(saveNUM):
-    save_path = Path(__file__).resolve().parent / "backups" / f"save_{saveNUM}.cfg"
-    viewSAVE = save_path.read_text(encoding="utf-8")
-    return viewSAVE
 
+    """Return the saved configuration for a numbered slot as plain text.
+
+    Args:
+        saveNUM: The backup slot number from the URL.
+
+    Returns:
+        A plain-text Flask response. An invalid or empty slot returns
+        a 404 response with a message for the viewer.
+    """
+
+
+    if not 1 <= saveNUM <= saveTECH.maxSAVES:
+        return Response("Invalid save slot.", status=404, mimetype="text/plain")
+
+     # Resolve the path relative to main.py so it works from any terminal folder.
+    save_path = Path(__file__).resolve().parent / "backups" / f"save_{saveNUM}.cfg"
+
+    try:
+        config = save_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return Response(
+            f"Save slot {saveNUM} is empty.",
+            status=404,
+            mimetype="text/plain",
+        )
+
+    return Response(config, mimetype="text/plain")
 
 
 
@@ -120,7 +179,7 @@ if __name__ == "__main__":
     app.run(debug=True)
 
 
-
+#I need to update 
 
 # from netmiko import ConnectHandler
 
